@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Pomodoro Timer</title>
+  <style>
+    /* Blue theme via CSS variables (default: dark blue) */
+    :root {
+      --bg: #0a1628; --bg2: #1a2d4a; --card: #152238; --text: #e8f0ff; --muted: #8ba3c7;
+      --btn: #1e3a5f; --btnText: #e8f0ff; --ring: #2a4a6e; --ringFill: #3b82f6;
+      --accent: #3b82f6; --accent2: #2563eb; --startBg: #3b82f6; --startText: #ffffff;
+    }
+    body[data-theme="light"] {
+      --bg: #e0e9ff; --bg2: #c5d5ff; --card: #f0f5ff; --text: #0a1628; --muted: #4a5a7a;
+      --btn: #d0dfff; --btnText: #0a1628; --ring: #b8cfff; --ringFill: #3b82f6;
+      --accent: #3b82f6; --accent2: #2563eb; --startBg: #3b82f6; --startText: #ffffff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; min-height: 100vh; display: grid; place-items: center;
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Arial;
+      background: radial-gradient(1200px 800px at 30% 20%, var(--bg2) 0%, var(--bg) 55%);
+      color: var(--text);
+    }
+    .card {
+      width: min(600px, 92vw);
+      background: linear-gradient(180deg, rgba(255,255,255,.08), rgba(255,255,255,.03));
+      border: 1px solid rgba(255,255,255,.1);
+      border-radius: 20px;
+      padding: 32px 28px;
+      box-shadow: 0 20px 60px rgba(0,0,0,.4);
+      text-align: center;
+    }
+    body[data-theme="light"] .card {
+      background: linear-gradient(180deg, rgba(255,255,255,.9), rgba(255,255,255,.7));
+      border-color: rgba(59,130,246,.2);
+      box-shadow: 0 20px 60px rgba(0,0,0,.1);
+    }
+    h1 { margin: 0 0 20px; font-size: 20px; font-weight: 700; letter-spacing: .5px; color: var(--muted); }
+    .top { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+    .controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .duration-group { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    input[type="number"], select, .toggle {
+      height: 38px; border-radius: 10px; border: 1px solid rgba(255,255,255,.15);
+      background: var(--btn); color: var(--btnText); padding: 0 12px; font-weight: 600;
+      font-size: 14px;
+    }
+    body[data-theme="light"] input[type="number"], body[data-theme="light"] select, body[data-theme="light"] .toggle {
+      border-color: rgba(59,130,246,.3);
+    }
+    input[type="number"] { width: 70px; text-align: center; }
+    input:disabled, select:disabled { opacity: .5; cursor: not-allowed; }
+    .preset-btn { height: 38px; padding: 0 14px; font-size: 13px; min-width: auto; }
+    /* Circular progress ring container - timer centered inside */
+    .timer-wrapper {
+      position: relative;
+      width: min(320px, 75vw);
+      height: min(320px, 75vw);
+      margin: 20px auto 24px;
+      display: grid;
+      place-items: center;
+    }
+    .progress-ring {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+      transform: rotate(-90deg); /* Start from top */
+    }
+    .progress-ring svg {
+      width: 100%;
+      height: 100%;
+    }
+    .track { stroke: var(--ring); fill: none; }
+    .fill {
+      stroke: var(--ringFill);
+      fill: none;
+      transition: stroke-dashoffset 0.3s linear;
+      stroke-linecap: round;
+    }
+    .time {
+      position: relative;
+      z-index: 1;
+      font-variant-numeric: tabular-nums;
+      font-size: clamp(48px, 12vw, 72px);
+      font-weight: 800;
+      letter-spacing: 3px;
+      color: var(--text);
+    }
+    .msg { min-height: 24px; margin: 0 0 20px; color: var(--muted); font-size: 15px; }
+    .row { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+    button {
+      border: 0; border-radius: 12px; padding: 12px 20px;
+      font-weight: 700; cursor: pointer; background: var(--btn);
+      color: var(--btnText); min-width: 110px;
+      transition: transform .08s ease, opacity .2s ease;
+      font-size: 15px;
+    }
+    button:active { transform: translateY(1px); }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    .start {
+      background: linear-gradient(180deg, var(--startBg), var(--accent2));
+      color: var(--startText);
+    }
+    .hint { margin-top: 16px; font-size: 12px; color: var(--muted); opacity: .8; }
+  </style>
+</head>
+<body data-theme="dark">
+  <main class="card">
+    <div class="top">
+      <h1>Pomodoro Timer</h1>
+      <div class="controls">
+        <div class="duration-group">
+          <input type="number" id="customDuration" min="1" max="120" value="25" aria-label="Custom duration in minutes">
+          <span style="color: var(--muted);">min</span>
+          <button class="preset-btn" data-preset="15">15</button>
+          <button class="preset-btn" data-preset="25">25</button>
+          <button class="preset-btn" data-preset="45">45</button>
+        </div>
+        <button id="theme" class="toggle" type="button" aria-label="Toggle theme">Light</button>
+      </div>
+    </div>
+
+    <!-- Circular progress ring with timer centered inside -->
+    <div class="timer-wrapper">
+      <svg class="progress-ring" viewBox="0 0 120 120">
+        <!-- Background track (full circle) -->
+        <circle id="track" class="track" cx="60" cy="60" r="54" stroke-width="8"/>
+        <!-- Progress fill (decreases as time runs out) -->
+        <circle id="arc" class="fill" cx="60" cy="60" r="54" stroke-width="8"/>
+      </svg>
+      <div id="time" class="time">25:00</div>
+    </div>
+
+    <p id="msg" class="msg"></p>
+    <div class="row">
+      <button id="start" class="start">Start</button>
+      <button id="pause" disabled>Pause</button>
+      <button id="reset">Reset</button>
+    </div>
+    <div class="hint">Set any duration (1-120 min) or use presets. Focus and take breaks!</div>
+  </main>
+
+  <!-- Plays once at 00:00 (no loop) -->
+  <audio id="alarm" preload="auto">
+    <source src="data:audio/wav;base64,UklGRlQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YTAAAAAA//////////////////////////////////////////////////////////////////////////////////////////////////////8=" type="audio/wav">
+  </audio>
+
+  <script>
+    // ===== TIMER STATE & INTERVAL CONTROL =====
+    // CRITICAL: Only ONE setInterval runs at a time. Multiple Start clicks are ignored.
+    let totalSeconds = 25 * 60; // Default: 25 minutes
+    let remaining = totalSeconds;
+    let intervalId = null; // null = timer stopped, number = timer running
+
+    const $time = document.getElementById("time");
+    const $msg = document.getElementById("msg");
+    const $start = document.getElementById("start");
+    const $pause = document.getElementById("pause");
+    const $reset = document.getElementById("reset");
+    const $customDuration = document.getElementById("customDuration");
+    const $theme = document.getElementById("theme");
+    const $alarm = document.getElementById("alarm");
+    const $arc = document.getElementById("arc");
+
+    // Initialize circular progress ring
+    // Calculate circumference: 2 * π * radius (r=54)
+    const CIRCUMFERENCE = 2 * Math.PI * 54;
+    $arc.style.strokeDasharray = `${CIRCUMFERENCE} ${CIRCUMFERENCE}`;
+    $arc.style.strokeDashoffset = 0; // Start full
+
+    function formatMMSS(seconds) {
+      const m = String(Math.floor(seconds / 60)).padStart(2, "0");
+      const s = String(seconds % 60).padStart(2, "0");
+      return `${m}:${s}`;
+    }
+
+    // Update circular progress ring based on remaining time
+    // Progress starts at 100% (full circle) and decreases to 0%
+    function renderProgress() {
+      const progress = totalSeconds > 0 ? (remaining / totalSeconds) : 0;
+      // stroke-dashoffset: 0 = full circle, CIRCUMFERENCE = empty
+      const offset = CIRCUMFERENCE * (1 - progress);
+      $arc.style.strokeDashoffset = String(offset);
+    }
+
+    // Render timer display and progress ring
+    function render() {
+      $time.textContent = formatMMSS(remaining);
+      renderProgress();
+    }
+    // Enable/disable controls based on running state
+    function setRunning(running) {
+      $start.disabled = running;
+      $pause.disabled = !running;
+      $customDuration.disabled = running; // Prevent duration changes while running
+      // Disable preset buttons while running
+      document.querySelectorAll('.preset-btn').forEach(btn => {
+        btn.disabled = running;
+      });
+    }
+
+    // Timer tick function - called every second by setInterval
+    function tick() {
+      remaining -= 1;
+      if (remaining <= 0) {
+        remaining = 0;
+        render();
+        stop(); // stop interval at 0
+        $msg.textContent = "Time’s up!";
+        // Play once (no loop). Some browsers may block autoplay until user interaction.
+        try { $alarm.currentTime = 0; $alarm.play(); } catch {}
+        return;
+      }
+      render();
+    }
+
+    // Start timer - ensures only ONE interval runs
+    function start() {
+      // CRITICAL: If interval already exists, do nothing (prevents speed-up bug)
+      if (intervalId !== null) return;
+      // If timer is at 0, require Reset first
+      if (remaining === 0) return;
+      $msg.textContent = "";
+      setRunning(true);
+      // Create single interval - this is the ONLY place setInterval is called
+      intervalId = setInterval(tick, 1000);
+    }
+
+    // Stop timer - clears interval safely
+    function stop() {
+      // CRITICAL: Only clear if interval exists
+      if (intervalId === null) return;
+      clearInterval(intervalId);
+      intervalId = null; // Mark as stopped
+      setRunning(false);
+    }
+
+    // Reset timer - stops interval and restores duration
+    function reset() {
+      stop(); // Stop any running interval
+      remaining = totalSeconds; // Restore to selected duration
+      $msg.textContent = "";
+      render(); // Update display and progress ring (should be full)
+    }
+
+    // Update duration from custom input (1-120 minutes)
+    function updateDuration(minutes) {
+      // Clamp to valid range
+      minutes = Math.max(1, Math.min(120, Math.round(minutes)));
+      // Only update if timer is NOT running
+      if (intervalId !== null) {
+        // Restore input value if timer is running
+        $customDuration.value = String(Math.round(totalSeconds / 60));
+        return;
+      }
+      totalSeconds = minutes * 60;
+      remaining = totalSeconds;
+      $msg.textContent = "";
+      render();
+    }
+
+    // Custom duration input handler
+    $customDuration.addEventListener("change", () => {
+      const minutes = Number($customDuration.value);
+      if (isNaN(minutes) || minutes < 1 || minutes > 120) {
+        $customDuration.value = String(Math.round(totalSeconds / 60));
+        return;
+      }
+      updateDuration(minutes);
+    });
+
+    // Preset button handlers
+    document.querySelectorAll('.preset-btn').forEach(btn => {
+      btn.addEventListener("click", () => {
+        const minutes = Number(btn.dataset.preset);
+        $customDuration.value = String(minutes);
+        updateDuration(minutes);
+      });
+    });
+
+    // Theme toggle (dark blue <-> light blue)
+    $theme.addEventListener("click", () => {
+      const isDark = document.body.getAttribute("data-theme") === "dark";
+      document.body.setAttribute("data-theme", isDark ? "light" : "dark");
+      $theme.textContent = isDark ? "Dark" : "Light";
+    });
+
+    $start.addEventListener("click", start);
+    $pause.addEventListener("click", stop);
+    $reset.addEventListener("click", reset);
+    render();
+  </script>
+</body>
+</html>
